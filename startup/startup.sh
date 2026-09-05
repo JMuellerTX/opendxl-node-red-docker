@@ -1,8 +1,8 @@
 #!/bin/bash
 
-NR_DXL=@opendxl/node-red-contrib-dxl@0.1.3
-NR_CONFIG=node-red-contrib-config@1.1.2
-NR_PY2_ENV=node-red-py2-env
+NR_DXL=@opendxl/node-red-contrib-dxl@0.1.4
+NR_CONFIG=node-red-contrib-config@1.2.2
+NR_PY_ENV=node-red-py3-env
 
 DATA_DIR=/data
 SETTINGS_FILE=$DATA_DIR/settings.js
@@ -115,13 +115,13 @@ else
     echo "${NR_CONFIG} is already installed, skipping."
 fi
 
-if [ ! -f ${NR_PY2_ENV}/bin/activate ];then
+if [ ! -f ${NR_PY_ENV}/bin/activate ];then
     echo "Creating Python virtual environment..."
-    python -m virtualenv --always-copy  ${NR_PY2_ENV} \
+    python3 -m venv --copies ${NR_PY_ENV} \
         || { fail "Unable to create Python virtual environment."; }
 fi
 
-source ${NR_PY2_ENV}/bin/activate     \
+source ${NR_PY_ENV}/bin/activate     \
     || { fail "Unable to activate Python virtual environment."; }
 
 cd /usr/src/node-red \

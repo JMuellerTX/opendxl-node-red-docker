@@ -1,25 +1,19 @@
-FROM nodered/node-red-docker
+FROM nodered/node-red:4.1.14-22
 
 USER root
 
 # User configuration directory volume
 VOLUME ["/data"]
 
-# Install older version of NPM (issues with symlinks and Docker)
-RUN npm install -g npm@5.7.1 \
-    && npm config set bin-links false
-
-# Configure Python environment
-RUN apt-get update \
-    && apt-get install -y python-pip \
-    && pip install virtualenv
+# Configure Python environment (python3, openssl and bash are part of the
+# base image)
+RUN apk add --no-cache py3-pip
 
 COPY startup /startup
 
+# Ensure script is executable
+RUN chmod +x /startup/startup.sh
+
 USER node-red
 
-# Disable symlinks
-RUN npm config set bin-links false
-
 ENTRYPOINT ["/startup/startup.sh"]
-
