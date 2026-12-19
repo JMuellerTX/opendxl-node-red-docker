@@ -5,14 +5,13 @@ NR_CONFIG=node-red-contrib-config@1.2.2
 NR_PY_ENV=node-red-py3-env
 
 DATA_DIR=/data
-SETTINGS_FILE=$DATA_DIR/settings.js
+SETTINGS_FILE="$DATA_DIR/settings.js"
 
-CERTS_DIR=$DATA_DIR/certs
-CERT_FILE=$CERTS_DIR/nr.crt
-KEY_FILE=$CERTS_DIR/nr.key
-CSR_FILE=$CERTS_DIR/nr.csr
+CERTS_DIR="$DATA_DIR/certs"
+CERT_FILE="$CERTS_DIR/nr.crt"
+KEY_FILE="$CERTS_DIR/nr.key"
 CERT_DAYS=3650
-REQUIRED_CA_FILES=($CERT_FILE $KEY_FILE)
+REQUIRED_CA_FILES=("$CERT_FILE" "$KEY_FILE")
 
 #
 # Function that is invoked when the script fails.
@@ -20,7 +19,7 @@ REQUIRED_CA_FILES=($CERT_FILE $KEY_FILE)
 # $1 - The message to display prior to exiting.
 #
 function fail() {
-    echo $1
+    echo "$1"
     echo "Exiting."
     exit 1
 }
@@ -29,13 +28,13 @@ function fail() {
 # Install OpenDXL extensions
 #
 
-cd $DATA_DIR \
+cd "$DATA_DIR" \
     || { fail "Unable to switch to data directory"; }
 
 # Copy settings file (if it does not exist)
-if [ ! -f $SETTINGS_FILE ]; then
+if [ ! -f "$SETTINGS_FILE" ]; then
     echo "Copying settings file..."
-    cp /startup/settings.js $SETTINGS_FILE  \
+    cp /startup/settings.js "$SETTINGS_FILE" \
         || { fail 'Unable to copy Node-RED settings file.'; }
 fi
 
@@ -43,50 +42,51 @@ fi
 # Check and possibly generate certificate information
 #
 
-if [ ! -d $CERTS_DIR ]; then
+if [ ! -d "$CERTS_DIR" ]; then
     echo "Creating certificates directory..."
-    mkdir -p $CERTS_DIR || { fail 'Error creating certificates directory.'; }
+    mkdir -p "$CERTS_DIR" || { fail 'Error creating certificates directory.'; }
 fi
 
 # Check to see if any of the required CA files exist
 found_ca_file=false
 for f in "${REQUIRED_CA_FILES[@]}"
 do
-    if [ -f $f ]; then
+    if [ -f "$f" ]; then
         found_ca_file=true
         break
-	fi
+    fi
 done
 
-if [ $found_ca_file = true ]
+if [ "$found_ca_file" = true ]
 then
     # At least one file exists, make sure they all exist
     found_all_files=true
     for f in "${REQUIRED_CA_FILES[@]}"
     do
-        if [ ! -f $f ]; then
+        if [ ! -f "$f" ]; then
             found_all_files=false
             echo "Required CA file not found: $f"
         fi
     done
-    if [ $found_all_files = false ]; then
+    if [ "$found_all_files" = false ]; then
         fail 'Required CA files were not found.'
     fi
 else
     # No CA files exist, generate them.
     echo "Generating certificate files..."
 
-    # Create private key
-    openssl genrsa -out $KEY_FILE 2048 \
+    # Create private key with restricted permissions
+    (umask 077 && openssl genrsa -out "$KEY_FILE" 2048) \
         || { fail 'Error creating private key.'; }
 
-    # Create certificate request
-    openssl req -new -sha256 -key $KEY_FILE -out $CSR_FILE -subj "/CN=OpenDxlNodeRed" \
-        || { fail 'Error creating certificate request.'; }
-
-    # Sign certificate
-    openssl x509 -req -in $CSR_FILE -signkey $KEY_FILE -out $CERT_FILE -days $CERT_DAYS \
-        || { fail 'Error signing certificate request.'; }
+    # Create self-signed X.509 v3 certificate with SAN and key usage extensions
+    openssl req -x509 -new -sha256 -key "$KEY_FILE" -out "$CERT_FILE" \
+        -days "$CERT_DAYS" -subj "/CN=OpenDxlNodeRed" \
+        -addext "basicConstraints=critical,CA:FALSE" \
+        -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
+        -addext "extendedKeyUsage=serverAuth" \
+        -addext "subjectAltName=DNS:localhost,DNS:OpenDxlNodeRed,IP:127.0.0.1" \
+        || { fail 'Error creating self-signed certificate.'; }
 fi
 
 if [ ! -f package.json ];then
@@ -95,37 +95,37 @@ if [ ! -f package.json ];then
         || { fail "Unable to create package.json."; }
 fi
 
-npm list --depth 1 ${NR_DXL} > /dev/null 2>&1
+npm list --depth 1 "${NR_DXL}" > /dev/null 2>&1
 OUT=$?
-if [ $OUT -ne 0 ];then
+if [ "$OUT" -ne 0 ];then
     echo "Installing ${NR_DXL}..."
-    npm install ${NR_DXL} --save \
+    npm install "${NR_DXL}" --save \
         || { fail "Unable to install ${NR_DXL}"; }
 else
     echo "${NR_DXL} is already installed, skipping."
 fi
 
-npm list --depth 1 ${NR_CONFIG} > /dev/null 2>&1
+npm list --depth 1 "${NR_CONFIG}" > /dev/null 2>&1
 OUT=$?
-if [ $OUT -ne 0 ];then
+if [ "$OUT" -ne 0 ];then
     echo "Installing ${NR_CONFIG}..."
-    npm install ${NR_CONFIG} --save \
+    npm install "${NR_CONFIG}" --save \
         || { fail "Unable to install ${NR_CONFIG}"; }
 else
     echo "${NR_CONFIG} is already installed, skipping."
 fi
 
-if [ ! -f ${NR_PY_ENV}/bin/activate ];then
+if [ ! -f "${NR_PY_ENV}/bin/activate" ];then
     echo "Creating Python virtual environment..."
-    python3 -m venv --copies ${NR_PY_ENV} \
+    python3 -m venv --copies "${NR_PY_ENV}" \
         || { fail "Unable to create Python virtual environment."; }
 fi
 
-source ${NR_PY_ENV}/bin/activate     \
+source "${NR_PY_ENV}/bin/activate" \
     || { fail "Unable to activate Python virtual environment."; }
 
 cd /usr/src/node-red \
     || { fail "Unable to switch to node-red source directory"; }
 
-# Start Node-RED
-npm start -- --userDir $DATA_DIR
+# Start Node-RED (exec so signals are delivered directly to the process)
+exec npm start -- --userDir "$DATA_DIR"
